@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "cashcon57.omabars",
+  "name": "Omabars",
+  "version": "1.0.0",
+  "author": "cashcon57",
+  "license": "MIT",
+  "description": "macOS-style window controls for Hyprland via hyprbars: styled title bars, a fullscreen hover reveal, and theme-driven colours. Requires the hyprland-plugin-hyprbars package.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Omabars",
+    "description": "Window control bar settings",
+    "category": "Appearance",
+    "allowMultiple": false
+  }
+}

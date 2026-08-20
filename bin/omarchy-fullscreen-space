@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Fullscreen a window on its own workspace, macOS-Spaces style.
+
+Green does not fullscreen in place. It moves the window to the next empty
+workspace past the end of the list (creating one if needed), fullscreens it
+there, and remembers where it came from. Pressing green again returns the
+window to its original workspace and unfullscreens, leaving no stray empty
+workspace behind.
+
+Origin is keyed by window address in a runtime state file. If that state is
+lost (shell restart, crash), the toggle still unfullscreens -- it just returns
+the window to the workspace it is already on rather than its original one,
+which is a degraded result rather than a broken one.
+"""
+import json
+import os
+import subprocess
+import sys
+
+STATE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"),
+                     "omarchy-fullscreen-space.json")
+
+
+def hypr(*args):
+    return subprocess.run(["hyprctl", *args], capture_output=True, text=True).stdout
+
+
+def j(*args):
+    try:
+        return json.loads(hypr(*args, "-j") or "null")
+    except json.JSONDecodeError:
+        return None
+
+
+def load():
+    try:
+        with open(STATE) as f:
+            return json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def save(d):
+    tmp = STATE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(d, f)
+    os.replace(tmp, STATE)
+
+
+def target_workspace():
+    """The next empty workspace at the END of the list, creating one if needed."""
+    ws = j("workspaces") or []
+    # Ignore special workspaces: they are not part of the ordered list.
+    normal = [w for w in ws if w.get("id", -1) > 0]
+    if not normal:
+        return 1
+    last = max(w["id"] for w in normal)
+    by_id = {w["id"]: w for w in normal}
+    # Reuse the final workspace only if nothing lives there; otherwise append.
+    if by_id[last].get("windows", 0) == 0:
+        return last
+    return last + 1
+
+
+def main():
+    win = j("activewindow") or {}
+    addr = win.get("address")
+    if not addr:
+        return
+    ws = win.get("workspace") or {}
+    state = load()
+
+    if win.get("fullscreen"):
+        # Leaving fullscreen: hand the window back to where it started.
+        origin = state.pop(addr, None)
+        hypr("dispatch", "hl.dsp.window.fullscreen({})")
+        if origin is not None and origin != ws.get("id"):
+            hypr("dispatch",
+                 'hl.dsp.window.move({ workspace = "%s", follow = true, window = "address:%s" })'
+                 % (origin, addr))
+        save(state)
+        return
+
+    # Entering fullscreen: remember home, move to a workspace of its own.
+    origin = ws.get("id")
+    dest = target_workspace()
+    if dest != origin:
+        state[addr] = origin
+        save(state)
+        hypr("dispatch",
+             'hl.dsp.window.move({ workspace = "%s", follow = true, window = "address:%s" })'
+             % (dest, addr))
+    hypr("dispatch", "hl.dsp.window.fullscreen({})")
+
+
+if __name__ == "__main__":
+    main()
